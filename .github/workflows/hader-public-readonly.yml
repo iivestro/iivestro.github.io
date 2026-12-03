@@ -1,0 +1,32 @@
+name: HADER public read-only security headers
+on:
+  push:
+    branches: ['audit/hader-public-readonly']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Inspect public pages only (no cookies, no forms, no API calls)
+        run: |
+          python3 - <<'PY'
+          import urllib.request, urllib.error, ssl, time, json
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(NoRedirect(),urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+          base="https://iivestro.github.io/-/"
+          pages=["","patients.html","doctor.html","medical-center.html","admin.html","admin-doctor-photos.html","admin-representatives.html","emergency-chat.html","emergency.html","home-admin.html","home-provider.html","home-services.html","notifications.html","representative.html","representatives.html","visit-services.html"]
+          headers=["content-security-policy","strict-transport-security","x-frame-options","x-content-type-options","referrer-policy","permissions-policy","cache-control"]
+          for page in pages:
+              try:
+                  req=urllib.request.Request(base+page,method="HEAD",headers={"User-Agent":"HADER-owner-readonly-security-audit"})
+                  with opener.open(req,timeout=8) as r:
+                      print(json.dumps({"page":page or "index.html","status":r.status,"tls_verified":True,"headers":{k:r.headers.get(k) for k in headers}}),flush=True)
+              except urllib.error.HTTPError as e:
+                  print(json.dumps({"page":page or "index.html","status":e.code}),flush=True)
+              except Exception as e:
+                  print(json.dumps({"page":page or "index.html","error":type(e).__name__}),flush=True)
+              time.sleep(1.1)
+          PY
